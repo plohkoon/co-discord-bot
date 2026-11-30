@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_17_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_043440) do
   create_table "absence_digests", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.date "digest_on", null: false
@@ -112,11 +112,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_17_110000) do
     t.index ["guild_id", "discord_event_id"], name: "index_guild_events_on_guild_id_and_discord_event_id", unique: true
   end
 
-  create_table "guilds", id: false, force: :cascade do |t|
+  create_table "guilds", id: :bigint, default: nil, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.text "description"
     t.bigint "events_channel_id"
-    t.bigint "id", null: false
     t.bigint "important_log_channel_id"
     t.string "invite_url"
     t.bigint "log_channel_id"
@@ -126,7 +125,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_17_110000) do
     t.bigint "team_proposals_channel_id"
     t.string "time_zone", default: "UTC", null: false
     t.datetime "updated_at", null: false
-    t.index ["id"], name: "index_guilds_on_id", unique: true
     t.index ["slug"], name: "index_guilds_on_slug", unique: true
   end
 
