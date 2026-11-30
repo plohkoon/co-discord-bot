@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.345.0
         with:
           bundler-cache: true
 
@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.345.0
         with:
           bundler-cache: true
 
@@ -53,7 +53,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.345.0
         with:
           bundler-cache: true
 
@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.345.0
         with:
           bundler-cache: true
 
@@ -118,12 +118,63 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.345.0
         with:
           bundler-cache: true
 
+      # Pinned below Chrome 158: Capybara 3.40.0's ChromeDriver#reset! calls
+      # CDP Storage.clearDataForOrigin with origin "*", which Chrome 158
+      # rejects ("* is not a valid URL"), erroring every system test's
+      # teardown. Remove the next four steps and SE_BROWSER_PATH once Capybara
+      # ships a fix.
+      - name: Set up Chrome (pinned)
+        id: chrome
+        uses: browser-actions/setup-chrome@v2.2.0
+        with:
+          chrome-version: 157.0.8103.78
+          install-chromedriver: true
+
+      # Selenium Manager takes the browser from SE_BROWSER_PATH and the first
+      # chromedriver on PATH, so the matching driver has to come before the
+      # runner's /usr/bin/chromedriver (158).
+      - name: Put the pinned chromedriver first on PATH
+        run: dirname "${{ steps.chrome.outputs.chromedriver-path }}" >> "$GITHUB_PATH"
+
+      # The runner restricts unprivileged user namespaces via AppArmor and only
+      # exempts /opt/google/chrome, so the pinned Chrome dies with "No usable
+      # sandbox!". Grant userns to that one binary, as Chromium's
+      # apparmor-userns-restrictions doc recommends, rather than --no-sandbox.
+      - name: Let the pinned Chrome use its sandbox
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          sudo tee /etc/apparmor.d/chrome-pinned > /dev/null <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile chrome-pinned "$CHROME_PATH" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/chrome-pinned
+
+      # Fails the job if Selenium ever ends up driving anything but the pin.
+      - name: Confirm Selenium drives the pinned Chrome
+        env:
+          SE_BROWSER_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          PINNED_CHROME: ${{ steps.chrome.outputs.chrome-version }}
+        run: |
+          bundle exec ruby -rselenium-webdriver -e '
+            options = Selenium::WebDriver::Options.chrome(args: ["--headless=new"])
+            driver = Selenium::WebDriver.for(:chrome, options: options)
+            version = driver.capabilities.browser_version
+            driver.quit
+            puts "Selenium drives Chrome #{version} (pinned #{ENV["PINNED_CHROME"]})"
+            abort "Chrome #{version} is not the pinned version" unless version == ENV["PINNED_CHROME"]
+          '
+
       - name: Run System Tests
         env:
+          SE_BROWSER_PATH: ${{ steps.chrome.outputs.chrome-path }}
           RAILS_ENV: test
           # RAILS_MASTER_KEY: ${{ secrets.RAILS_MASTER_KEY }}
           # REDIS_URL: redis://localhost:6379/0
