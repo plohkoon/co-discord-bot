@@ -125,7 +125,7 @@ jobs:
       # Pinned below Chrome 158: Capybara 3.40.0's ChromeDriver#reset! calls
       # CDP Storage.clearDataForOrigin with origin "*", which Chrome 158
       # rejects ("* is not a valid URL"), erroring every system test's
-      # teardown. Remove the next three steps and SE_BROWSER_PATH once Capybara
+      # teardown. Remove the next four steps and SE_BROWSER_PATH once Capybara
       # ships a fix.
       - name: Set up Chrome (pinned)
         id: chrome
@@ -139,6 +139,23 @@ jobs:
       # runner's /usr/bin/chromedriver (158).
       - name: Put the pinned chromedriver first on PATH
         run: dirname "${{ steps.chrome.outputs.chromedriver-path }}" >> "$GITHUB_PATH"
+
+      # The runner restricts unprivileged user namespaces via AppArmor and only
+      # exempts /opt/google/chrome, so the pinned Chrome dies with "No usable
+      # sandbox!". Grant userns to that one binary, as Chromium's
+      # apparmor-userns-restrictions doc recommends, rather than --no-sandbox.
+      - name: Let the pinned Chrome use its sandbox
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          sudo tee /etc/apparmor.d/chrome-pinned > /dev/null <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile chrome-pinned "$CHROME_PATH" flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/chrome-pinned
 
       # Fails the job if Selenium ever ends up driving anything but the pin.
       - name: Confirm Selenium drives the pinned Chrome
