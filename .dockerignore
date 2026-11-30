@@ -45,3 +45,14 @@
 # Ignore Docker-related files
 /.dockerignore
 /Dockerfile*
+
+# Rust migration: none of it belongs in the Rails image. Dockerfile.rust will
+# need its own Dockerfile.rust.dockerignore (BuildKit picks it up by name).
+/target/
+/crates/
+/frontend/
+/Cargo.toml
+/Cargo.lock
+/.cargo/
+/diesel.toml
+/Justfile

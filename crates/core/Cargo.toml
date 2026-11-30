@@ -1,0 +1,22 @@
+[package]
+name = "co-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+diesel.workspace = true
+libsqlite3-sys.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tempfile = { version = "3", optional = true }
+
+[features]
+# Exposes `co_core::testing` (schema-loaded databases) to other crates' tests.
+test-support = ["dep:tempfile"]
+
+[dev-dependencies]
+tempfile = "3"
