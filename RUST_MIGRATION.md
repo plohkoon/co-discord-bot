@@ -506,9 +506,7 @@ The following areas require particular attention:
 - Encrypted or otherwise specially encoded attributes.
 - Existing database collation and uniqueness semantics.
 
-The `guilds` table requires specific investigation because it uses an explicitly defined unique identifier rather than a conventional declared primary key.
-
-Diesel schema generation may require configuration or manual adjustment to correctly represent this table.
+The `guilds` table originally had no declared primary key (Rails `id: false` plus a unique index on `id`), so Diesel fell back to SQLite's `rowid`. Fixed at the source by migration `20261130043440_declare_guilds_primary_key` (PR #71): `id` is now `bigint NOT NULL PRIMARY KEY`, and Diesel generates `guilds (id)` and the `joinable!` entries for every foreign key to it.
 
 Discord identifiers must be serialized as strings when passed to JavaScript to avoid precision loss.
 
@@ -1289,7 +1287,7 @@ Each phase should establish a usable capability and validate the architecture.
 
 - **Memory:** release build, web + SQLite pool only: **8.4 MB RSS idle, 8.5 MB after 500 database-backed page loads** (`just rss 500`). Binary 5 MB.
 - **Inertia:** `axum-inertia` 0.9 was not adopted. It speaks the v2 wire format (page in a `data-page` attribute), but the current client is **Inertia v3**, which reads the page from `<script data-page="app" type="application/json">` and expects `flash`/`rescuedProps` on the page object. It also lacks shared props, flash and validation errors. Hand-rolled in `crates/web/src/inertia.rs` (~150 lines plus tests).
-- **Schema generation needs two workarounds**, both in `just schema`: Diesel can't parse Rails' precision-qualified types (`datetime(6)`, `decimal(7,1)`), so the schema is generated from a type-normalised, schema-only copy; and `guilds` has no declared primary key (`id: false`), so Diesel falls back to `rowid` until the generated block is rewritten to `guilds (id)`. The widest table has 36 columns, which needs Diesel's `64-column-tables` feature.
+- **Schema generation needs two workarounds**, both in `just schema`: Diesel can't parse Rails' precision-qualified types (`datetime(6)`, `decimal(7,1)`), so the schema is generated from a type-normalised, schema-only copy. (`guilds` also lacked a declared primary key, which needed a second rewrite; PR #71 fixed that in Rails, so the rewrite is gone.) The widest table has 36 columns, which needs Diesel's `64-column-tables` feature.
 - **Mappings confirmed by tests:** Rails' microsecond `datetime(6)` text reads into `NaiveDateTime` (UTC); full 19-digit snowflakes round-trip as `i64`; Rails `INTEGER PRIMARY KEY`/foreign keys map to `i32`, which is fine for row ids. Decimals map to `f64`.
 - **SQLite pragma order matters:** `busy_timeout` must be set *before* `journal_mode = WAL`, or connections the pool opens in parallel fail with "database is locked".
 - **Toolchain:** `rust-version = "1.94"` is pinned in the workspace; `scheduled-thread-pool` (under r2d2) is held at 0.2.7 because 0.2.8 needs rustc 1.95 without declaring it.
@@ -1297,7 +1295,7 @@ Each phase should establish a usable capability and validate the architecture.
 ### Phase 2 — Guild and Team Dashboard
 
 - [ ] Implement guild models.
-- [ ] Resolve guild primary key mapping.
+- [x] Resolve guild primary key mapping (PR #71).
 - [ ] Implement team models.
 - [ ] Implement guild and team repositories.
 - [ ] Implement team category and type models.

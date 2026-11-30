@@ -1,8 +1,5 @@
 CREATE TABLE "guild_events" ("id" integer PRIMARY KEY AUTOINCREMENT NOT NULL, "announcement_message_id" bigint, "channel_id" bigint, "cleaned_up_at" datetime(6), "created_at" datetime(6) NOT NULL, "description" text, "discord_event_id" bigint NOT NULL, "ended_at" datetime(6), "guild_id" bigint NOT NULL, "name" varchar DEFAULT '' NOT NULL, "scheduled_end_time" datetime(6), "scheduled_start_time" datetime(6), "start_message_id" bigint, "status" integer DEFAULT 1 NOT NULL, "updated_at" datetime(6) NOT NULL);
 CREATE UNIQUE INDEX "index_guild_events_on_guild_id_and_discord_event_id" ON "guild_events" ("guild_id", "discord_event_id") /*application='CoBot'*/;
-CREATE TABLE "guilds" ("created_at" datetime(6) NOT NULL, "description" text, "events_channel_id" bigint, "id" bigint NOT NULL, "important_log_channel_id" bigint, "invite_url" varchar, "log_channel_id" bigint, "name" varchar DEFAULT '' NOT NULL, "removed_at" datetime(6), "slug" varchar, "time_zone" varchar DEFAULT 'UTC' NOT NULL, "updated_at" datetime(6) NOT NULL, "team_proposals_channel_id" bigint /*application='CoBot'*/);
-CREATE UNIQUE INDEX "index_guilds_on_id" ON "guilds" ("id") /*application='CoBot'*/;
-CREATE UNIQUE INDEX "index_guilds_on_slug" ON "guilds" ("slug") /*application='CoBot'*/;
 CREATE TABLE "warcraft_logs_zones" ("id" integer PRIMARY KEY AUTOINCREMENT NOT NULL, "closed" boolean DEFAULT FALSE NOT NULL, "created_at" datetime(6) NOT NULL, "expansion_id" integer, "expansion_name" varchar, "kind" varchar DEFAULT 'raid' NOT NULL, "name" varchar, "synced_at" datetime(6), "updated_at" datetime(6) NOT NULL, "wcl_id" integer NOT NULL);
 CREATE INDEX "index_warcraft_logs_zones_on_closed_and_expansion_id" ON "warcraft_logs_zones" ("closed", "expansion_id") /*application='CoBot'*/;
 CREATE INDEX "index_warcraft_logs_zones_on_kind" ON "warcraft_logs_zones" ("kind") /*application='CoBot'*/;
@@ -277,3 +274,5 @@ FOREIGN KEY ("team_category_id")
  ON DELETE SET NULL);
 CREATE INDEX "index_team_proposals_on_guild_id" ON "team_proposals" ("guild_id") /*application='CoBot'*/;
 CREATE INDEX "index_team_proposals_on_team_category_id" ON "team_proposals" ("team_category_id") /*application='CoBot'*/;
+CREATE TABLE "guilds" ("id" bigint NOT NULL PRIMARY KEY, "created_at" datetime(6) NOT NULL, "description" text, "events_channel_id" bigint, "important_log_channel_id" bigint, "invite_url" varchar, "log_channel_id" bigint, "name" varchar DEFAULT '' NOT NULL, "removed_at" datetime(6), "slug" varchar, "team_proposals_channel_id" bigint, "time_zone" varchar DEFAULT 'UTC' NOT NULL, "updated_at" datetime(6) NOT NULL);
+CREATE UNIQUE INDEX "index_guilds_on_slug" ON "guilds" ("slug") /*application='CoBot'*/;

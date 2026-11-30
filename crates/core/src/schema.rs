@@ -106,19 +106,19 @@ diesel::table! {
 
 diesel::table! {
     guilds (id) {
+        id -> BigInt,
         created_at -> Timestamp,
         description -> Nullable<Text>,
         events_channel_id -> Nullable<BigInt>,
-        id -> BigInt,
         important_log_channel_id -> Nullable<BigInt>,
         invite_url -> Nullable<Text>,
         log_channel_id -> Nullable<BigInt>,
         name -> Text,
         removed_at -> Nullable<Timestamp>,
         slug -> Nullable<Text>,
+        team_proposals_channel_id -> Nullable<BigInt>,
         time_zone -> Text,
         updated_at -> Timestamp,
-        team_proposals_channel_id -> Nullable<BigInt>,
     }
 }
 
@@ -646,21 +646,35 @@ diesel::table! {
     }
 }
 
+diesel::joinable!(absence_digests -> guilds (guild_id));
 diesel::joinable!(absence_digests -> teams (team_id));
+diesel::joinable!(absences -> guilds (guild_id));
 diesel::joinable!(absences -> team_memberships (team_membership_id));
 diesel::joinable!(absences -> teams (team_id));
+diesel::joinable!(application_answers -> guilds (guild_id));
 diesel::joinable!(application_answers -> team_applications (team_application_id));
+diesel::joinable!(application_questions -> guilds (guild_id));
 diesel::joinable!(application_questions -> teams (team_id));
 diesel::joinable!(battle_net_accounts -> users (user_id));
+diesel::joinable!(membership_notes -> guilds (guild_id));
 diesel::joinable!(membership_notes -> team_memberships (team_membership_id));
 diesel::joinable!(role_reward_grants -> role_rewards (role_reward_id));
+diesel::joinable!(role_rewards -> guilds (guild_id));
+diesel::joinable!(roster_posts -> guilds (guild_id));
+diesel::joinable!(team_applications -> guilds (guild_id));
 diesel::joinable!(team_applications -> team_memberships (team_membership_id));
 diesel::joinable!(team_applications -> teams (team_id));
 diesel::joinable!(team_applications -> wow_characters (wow_character_id));
+diesel::joinable!(team_categories -> guilds (guild_id));
+diesel::joinable!(team_memberships -> guilds (guild_id));
 diesel::joinable!(team_memberships -> teams (team_id));
 diesel::joinable!(team_memberships -> wow_characters (wow_character_id));
+diesel::joinable!(team_officers -> guilds (guild_id));
 diesel::joinable!(team_officers -> teams (team_id));
+diesel::joinable!(team_proposals -> guilds (guild_id));
 diesel::joinable!(team_proposals -> team_categories (team_category_id));
+diesel::joinable!(team_types -> guilds (guild_id));
+diesel::joinable!(teams -> guilds (guild_id));
 diesel::joinable!(teams -> team_categories (team_category_id));
 diesel::joinable!(teams -> team_types (team_type_id));
 diesel::joinable!(warcraft_logs_rankings -> wow_characters (wow_character_id));
@@ -672,6 +686,7 @@ diesel::joinable!(wow_character_raids -> wow_characters (wow_character_id));
 diesel::joinable!(wow_character_recipes -> wow_characters (wow_character_id));
 diesel::joinable!(wow_character_seasons -> wow_characters (wow_character_id));
 diesel::joinable!(wow_characters -> battle_net_accounts (battle_net_account_id));
+diesel::joinable!(wowaudit_characters -> guilds (guild_id));
 diesel::joinable!(wowaudit_characters -> teams (team_id));
 diesel::joinable!(wowaudit_characters -> wow_characters (wow_character_id));
 
