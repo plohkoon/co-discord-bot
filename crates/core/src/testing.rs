@@ -35,3 +35,170 @@ pub fn database() -> (Database, tempfile::TempDir) {
     let db = Database::connect(&DatabaseConfig { url, pool_size: 2 }).expect("open pool");
     (db, dir)
 }
+
+/// Minimal rows with every NOT NULL column filled, for building test data.
+/// Each returns the new row's id. Rows inserted later get later timestamps,
+/// so "most recent first" orderings are deterministic.
+pub mod fixtures {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    use chrono::{DateTime, NaiveDateTime};
+    use diesel::prelude::*;
+
+    use crate::memberships::MembershipStatus;
+    use crate::schema::*;
+
+    fn now() -> NaiveDateTime {
+        static TICK: AtomicI64 = AtomicI64::new(0);
+        let seconds = 1_780_000_000 + TICK.fetch_add(1, Ordering::Relaxed);
+        DateTime::from_timestamp(seconds, 0).unwrap().naive_utc()
+    }
+
+    pub fn guild(conn: &mut SqliteConnection, id: i64, name: &str) -> i64 {
+        let at = now();
+        diesel::insert_into(guilds::table)
+            .values((
+                guilds::id.eq(id),
+                guilds::name.eq(name),
+                guilds::created_at.eq(at),
+                guilds::updated_at.eq(at),
+            ))
+            .execute(conn)
+            .expect("insert guild");
+        id
+    }
+
+    pub fn team(conn: &mut SqliteConnection, guild_id: i64, name: &str) -> i32 {
+        let at = now();
+        diesel::insert_into(teams::table)
+            .values((
+                teams::guild_id.eq(guild_id),
+                teams::name.eq(name),
+                teams::team_role_id.eq(1),
+                teams::officer_role_id.eq(2),
+                teams::review_channel_id.eq(3),
+                teams::created_at.eq(at),
+                teams::updated_at.eq(at),
+            ))
+            .returning(teams::id)
+            .get_result(conn)
+            .expect("insert team")
+    }
+
+    pub fn membership(
+        conn: &mut SqliteConnection,
+        team_id: i32,
+        discord_user_id: i64,
+        status: MembershipStatus,
+    ) -> i32 {
+        let guild_id: i64 = teams::table
+            .find(team_id)
+            .select(teams::guild_id)
+            .first(conn)
+            .expect("membership's team");
+        let at = now();
+        diesel::insert_into(team_memberships::table)
+            .values((
+                team_memberships::guild_id.eq(guild_id),
+                team_memberships::team_id.eq(team_id),
+                team_memberships::discord_user_id.eq(discord_user_id),
+                team_memberships::discord_username.eq(format!("user{discord_user_id}")),
+                team_memberships::status.eq(status),
+                team_memberships::created_at.eq(at),
+                team_memberships::updated_at.eq(at),
+            ))
+            .returning(team_memberships::id)
+            .get_result(conn)
+            .expect("insert membership")
+    }
+
+    /// Pending while the membership is, otherwise rejected: only one pending
+    /// application per person and team is allowed (a partial unique index).
+    pub fn application(conn: &mut SqliteConnection, membership_id: i32) -> i32 {
+        let (guild_id, team_id, discord_user_id, membership_status): (
+            i64,
+            i32,
+            i64,
+            MembershipStatus,
+        ) = team_memberships::table
+            .find(membership_id)
+            .select((
+                team_memberships::guild_id,
+                team_memberships::team_id,
+                team_memberships::discord_user_id,
+                team_memberships::status,
+            ))
+            .first(conn)
+            .expect("application's membership");
+        let status = match membership_status {
+            MembershipStatus::Pending => 0,
+            _ => 2,
+        };
+        let at = now();
+        diesel::insert_into(team_applications::table)
+            .values((
+                team_applications::guild_id.eq(guild_id),
+                team_applications::team_id.eq(team_id),
+                team_applications::team_membership_id.eq(membership_id),
+                team_applications::discord_user_id.eq(discord_user_id),
+                team_applications::status.eq(status),
+                team_applications::created_at.eq(at),
+                team_applications::updated_at.eq(at),
+            ))
+            .returning(team_applications::id)
+            .get_result(conn)
+            .expect("insert application")
+    }
+
+    pub fn question(conn: &mut SqliteConnection, team_id: i32, key: &str, position: i32) -> i32 {
+        let guild_id: i64 = teams::table
+            .find(team_id)
+            .select(teams::guild_id)
+            .first(conn)
+            .expect("question's team");
+        let at = now();
+        diesel::insert_into(application_questions::table)
+            .values((
+                application_questions::guild_id.eq(guild_id),
+                application_questions::team_id.eq(team_id),
+                application_questions::key.eq(key),
+                application_questions::label.eq(key),
+                application_questions::position.eq(position),
+                application_questions::created_at.eq(at),
+                application_questions::updated_at.eq(at),
+            ))
+            .returning(application_questions::id)
+            .get_result(conn)
+            .expect("insert question")
+    }
+
+    pub fn category(conn: &mut SqliteConnection, guild_id: i64, name: &str, position: i32) -> i32 {
+        let at = now();
+        diesel::insert_into(team_categories::table)
+            .values((
+                team_categories::guild_id.eq(guild_id),
+                team_categories::name.eq(name),
+                team_categories::position.eq(position),
+                team_categories::created_at.eq(at),
+                team_categories::updated_at.eq(at),
+            ))
+            .returning(team_categories::id)
+            .get_result(conn)
+            .expect("insert category")
+    }
+
+    pub fn team_type(conn: &mut SqliteConnection, guild_id: i64, name: &str, position: i32) -> i32 {
+        let at = now();
+        diesel::insert_into(team_types::table)
+            .values((
+                team_types::guild_id.eq(guild_id),
+                team_types::name.eq(name),
+                team_types::position.eq(position),
+                team_types::created_at.eq(at),
+                team_types::updated_at.eq(at),
+            ))
+            .returning(team_types::id)
+            .get_result(conn)
+            .expect("insert team type")
+    }
+}

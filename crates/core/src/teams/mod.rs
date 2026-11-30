@@ -1,3 +1,6 @@
-//! Teams within a guild. Only the queries the migration has needed so far.
+//! Teams within a guild: the unit people apply to, with its roster details.
 
+mod model;
 pub mod repository;
+
+pub use model::{DEFAULT_CLOSED_MESSAGE, Game, Team};

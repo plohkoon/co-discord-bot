@@ -3,9 +3,9 @@
 //! Handlers stay thin: extract input, call `co-core`, build props.
 
 pub mod assets;
-mod dashboard;
 mod error;
 pub mod inertia;
+mod pages;
 mod state;
 
 use std::net::SocketAddr;
@@ -52,7 +52,7 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/up", get(health))
-        .merge(dashboard::routes())
+        .merge(pages::routes())
         .nest_service("/assets", hashed_assets)
         .fallback_service(ServeDir::new(&state.assets.static_dir))
         .layer(CompressionLayer::new())
@@ -85,19 +85,16 @@ pub async fn serve(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::PathBuf;
 
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
-    use diesel::RunQueryDsl;
-    use http_body_util::BodyExt;
-    use serde_json::Value;
     use tower::ServiceExt;
 
     use super::*;
 
-    fn assets() -> Assets {
+    pub(crate) fn assets() -> Assets {
         Assets {
             head_tags: String::new(),
             version: "test".into(),
@@ -113,46 +110,5 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-    }
-
-    #[tokio::test]
-    async fn home_lists_installed_guilds_with_string_ids() {
-        let (db, _dir) = co_core::testing::database();
-        db.run(|conn| {
-            diesel::sql_query(
-                "INSERT INTO guilds (id, name, created_at, updated_at) VALUES
-                   (1234567890123456789, 'Raid Night', '2026-01-01 00:00:00', '2026-01-01 00:00:00');
-                 ",
-            )
-            .execute(conn)?;
-            diesel::sql_query(
-                "INSERT INTO teams (guild_id, name, officer_role_id, review_channel_id, team_role_id,
-                                    created_at, updated_at)
-                 VALUES (1234567890123456789, 'Mythic', 1, 2, 3, '2026-01-01 00:00:00', '2026-01-01 00:00:00')",
-            )
-            .execute(conn)
-        })
-        .await
-        .unwrap();
-
-        let response = router(AppState::new(db, assets()))
-            .oneshot(
-                Request::get("/")
-                    .header("x-inertia", "true")
-                    .header("x-inertia-version", "test")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = response.into_body().collect().await.unwrap().to_bytes();
-        let page: Value = serde_json::from_slice(&body).unwrap();
-
-        assert_eq!(page["component"], "Home");
-        assert_eq!(
-            page["props"]["guilds"],
-            serde_json::json!([{ "id": "1234567890123456789", "name": "Raid Night", "teamCount": 1 }])
-        );
     }
 }
