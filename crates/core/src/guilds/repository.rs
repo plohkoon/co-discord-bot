@@ -12,6 +12,25 @@ pub fn installed(conn: &mut SqliteConnection) -> QueryResult<Vec<Guild>> {
         .load(conn)
 }
 
+/// Guilds the bot was kicked from, alphabetically. Their rows and data are
+/// kept, so re-inviting the bot picks up where it left off.
+pub fn removed(conn: &mut SqliteConnection) -> QueryResult<Vec<Guild>> {
+    guilds::table
+        .filter(guilds::removed_at.is_not_null())
+        .order(guilds::name.asc())
+        .select(Guild::as_select())
+        .load(conn)
+}
+
+/// The guild with this snowflake, installed or not.
+pub fn find(conn: &mut SqliteConnection, id: i64) -> QueryResult<Option<Guild>> {
+    guilds::table
+        .find(id)
+        .select(Guild::as_select())
+        .first(conn)
+        .optional()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -39,5 +58,14 @@ mod tests {
             123456
         );
         assert_eq!(rows[0].time_zone, "UTC", "Rails column default applies");
+
+        let removed: Vec<_> = removed(&mut conn)
+            .unwrap()
+            .into_iter()
+            .map(|g| g.id)
+            .collect();
+        assert_eq!(removed, [3]);
+        assert!(!find(&mut conn, 3).unwrap().unwrap().is_installed());
+        assert!(find(&mut conn, 4).unwrap().is_none());
     }
 }

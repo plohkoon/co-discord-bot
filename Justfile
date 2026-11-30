@@ -43,10 +43,13 @@ check:
     cargo check --workspace --all-targets
     cd frontend && bun run typecheck
 
-test: test-rust test-rails
+test: test-rust test-frontend test-rails
 
 test-rust:
     cargo test --workspace
+
+test-frontend:
+    cd frontend && bun test
 
 test-rails:
     bin/rails test

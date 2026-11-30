@@ -9,6 +9,8 @@ publish.workspace = true
 co-core.workspace = true
 
 axum.workspace = true
+chrono.workspace = true
+diesel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -20,6 +22,6 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 co-core = { workspace = true, features = ["test-support"] }
-diesel.workspace = true
 http-body-util = "0.1"
+tempfile = "3"
 tower = { workspace = true, features = ["util"] }
