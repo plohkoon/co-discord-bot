@@ -37,3 +37,9 @@
 
 /app/assets/builds/*
 !/app/assets/builds/.keep
+
+# Rust migration (RUST_MIGRATION.md)
+/target/
+/frontend/node_modules/
+/frontend/dist/
+!/.env.rust.example

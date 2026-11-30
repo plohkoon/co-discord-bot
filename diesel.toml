@@ -1,0 +1,5 @@
+# Diesel CLI config. Rails owns migrations until cutover (RUST_MIGRATION.md
+# §9.2), so Diesel only ever *reads* the schema — run `just schema`, which
+# also works around the two places Rails' SQLite schema confuses Diesel.
+[print_schema]
+filter = { except_tables = ["^ar_internal_metadata$", "^schema_migrations$"] }
