@@ -1,6 +1,4 @@
 class Guild < ApplicationRecord
-  self.primary_key = :id
-
   # Log severity tiers. :high is the important channel owners watch (new
   # applications, unanswered auto-rejects); :low is the mundane audit trail
   # (accept/reject, member removed, team created).
