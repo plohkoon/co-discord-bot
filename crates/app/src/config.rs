@@ -7,12 +7,24 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use co_core::database::DatabaseConfig;
+use co_integrations::discord::DiscordConfig;
+use co_jobs::WorkerConfig;
 use co_web::{AssetSource, WebConfig};
 
 #[derive(Debug)]
 pub struct Config {
     pub database: DatabaseConfig,
+    pub jobs: JobsConfig,
     pub web: WebConfig,
+    /// `None` without a bot token: the gateway stays off, so the web app can
+    /// run locally before a Discord application exists.
+    pub discord: Option<DiscordConfig>,
+}
+
+#[derive(Debug)]
+pub struct JobsConfig {
+    pub database: DatabaseConfig,
+    pub worker: WorkerConfig,
 }
 
 impl Config {
@@ -34,6 +46,10 @@ impl Config {
             .parse()
             .context("DATABASE_POOL_SIZE must be a positive number")?;
         anyhow::ensure!(pool_size > 0, "DATABASE_POOL_SIZE must be at least 1");
+        let concurrency: usize = or("JOB_CONCURRENCY", "4")
+            .parse()
+            .context("JOB_CONCURRENCY must be a positive number")?;
+        anyhow::ensure!(concurrency > 0, "JOB_CONCURRENCY must be at least 1");
 
         let assets = match var("VITE_DEV_SERVER") {
             Some(url) => AssetSource::DevServer(url),
@@ -45,10 +61,25 @@ impl Config {
                 url: or("DATABASE_URL", "storage/rust_development.sqlite3"),
                 pool_size,
             },
+            jobs: JobsConfig {
+                database: DatabaseConfig {
+                    url: or("JOBS_DATABASE_URL", "storage/rust_jobs.sqlite3"),
+                    // A connection per running job, plus one for the worker.
+                    pool_size: concurrency as u32 + 1,
+                },
+                worker: WorkerConfig {
+                    concurrency,
+                    ..WorkerConfig::default()
+                },
+            },
             web: WebConfig {
                 bind: SocketAddr::new(bind_ip, port),
                 assets,
             },
+            discord: var("DISCORD_BOT_TOKEN").map(|token| DiscordConfig {
+                token,
+                api_proxy: var("DISCORD_API_PROXY"),
+            }),
         })
     }
 }
@@ -73,6 +104,16 @@ mod tests {
         assert_eq!(config.web.bind, "127.0.0.1:3001".parse().unwrap());
         assert_eq!(config.database.url, "storage/rust_development.sqlite3");
         assert!(matches!(config.web.assets, AssetSource::Build(_)));
+        assert_eq!(config.jobs.database.url, "storage/rust_jobs.sqlite3");
+        assert_eq!(config.jobs.worker.concurrency, 4);
+        assert!(config.discord.is_none(), "no token, no gateway");
+    }
+
+    #[test]
+    fn the_bot_token_never_reaches_debug_output() {
+        let config = config(&[("DISCORD_BOT_TOKEN", "secret-token")]).unwrap();
+        assert_eq!(config.discord.as_ref().unwrap().token, "secret-token");
+        assert!(!format!("{config:?}").contains("secret-token"));
     }
 
     #[test]

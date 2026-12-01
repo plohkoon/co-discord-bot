@@ -91,10 +91,10 @@ The application is a community management platform with functionality spanning g
 | Database | SQLite |
 | ORM and query builder | Diesel |
 | Database connection pooling | r2d2 |
-| Background jobs | Apalis, subject to evaluation |
-| Recurring scheduling | Persistent scheduler or Apalis-compatible scheduling |
-| Discord gateway | Serenity |
-| Discord commands | Poise, where appropriate |
+| Background jobs | **Decided:** hand-rolled on Diesel (`crates/jobs`); Apalis evaluated, not adopted (§14) |
+| Recurring scheduling | **Decided:** croner expressions, enqueued with a per-fire-time idempotency key |
+| Discord gateway | **Decided:** twilight (`twilight-gateway`, `-http`, `-model`); Serenity evaluated (§12) |
+| Discord commands | **Decided:** twilight-util builders and an in-crate router; Poise needs Serenity |
 | External HTTP requests | Reqwest |
 | Serialization | Serde |
 | Frontend transport | Inertia.js |
@@ -559,6 +559,14 @@ The initial job storage design should evaluate:
 
 The final choice must account for durability, SQLite contention, transaction guarantees, and operational simplicity.
 
+**Decided (2026-11-30): a separate SQLite file**, `storage/rust_jobs.sqlite3` (`JOBS_DATABASE_URL`), with one `jobs` table migrated by the Rust app on startup (`crates/jobs/migrations`). Reasons:
+
+- Job bookkeeping (claim, retry, complete) never queues behind application writes for SQLite's single writer lock, and vice versa.
+- The application database stays Rails-owned until cutover (§25); a jobs table in it would need a Rails migration for a Rust-only concern.
+- It matches the Rails app today, where Solid Queue has its own database too.
+
+The cost is the same one Rails pays: enqueueing isn't atomic with the application write that prompted it. Jobs are at-least-once anyway (§14.5); where a lost enqueue would matter, reconcile from application records (as `Applications::Timeline` effectively does) rather than reach for an outbox.
+
 ### 9.7 Database Isolation During Development
 
 Rails and Rust should initially use separate development databases.
@@ -799,7 +807,13 @@ A general-purpose Action Cable replacement is not required unless the applicatio
 
 The Discord gateway will run as a long-lived asynchronous subsystem within the application process.
 
-Serenity is the proposed Discord library, with Poise evaluated for command handling.
+**Decided (2026-11-30): twilight**, not Serenity. Serenity was the proposal, but twilight fits the constraints in this section better:
+
+- **REST without the gateway (§12.3).** `twilight-http` is a standalone client with its own per-route rate limiter, so web handlers and jobs share one `Arc<Client>` whether or not this process runs a gateway session. Its `proxy` setting points it at a fake server in tests, which the integrations rule (§13) asks for.
+- **No cache unless asked for (§12.4).** twilight's cache is a separate crate that isn't used, and the gateway skips parsing events outside a wanted set. Serenity's cache is on by default and most of its API assumes it.
+- **Raw-payload escape hatches.** The Rails bot drops to raw payloads for scheduled events and Components V2. twilight's models cover both, and its request builders are thin over Discord's JSON.
+
+Poise is Serenity-only, so commands use twilight-util's builders and a small router in `crates/discord/src/commands`, mirroring the Rails registry: a module per command, one definitions list, dispatch by name. Registration happens on `GUILD_CREATE`, per guild, replacing the application's whole command list (so removed commands are pruned).
 
 ```text
 crates/discord/src/
@@ -910,6 +924,21 @@ The background job implementation must support:
 - Operational visibility.
 
 Apalis is the initial candidate but must be evaluated against these requirements.
+
+**Decided (2026-11-30): hand-rolled on Diesel** (`crates/jobs`, about 1,000 lines including doc comments, plus tests), not Apalis. `apalis-sqlite` 1.2 does coexist with Diesel (both link `libsqlite3-sys` 0.40), so this isn't forced. But Apalis would bring a second SQL stack (sqlx: 160 more crates in the lockfile) with its own pool and its own schema, and the requirements above are small. Each one maps onto something in the crate:
+
+| Requirement | How |
+|---|---|
+| Persistent, immediate, delayed | One `jobs` row per job; `run_at` is the timer |
+| Recurring | `Schedule` enqueues at each cron fire time with key `recurring:<name>:<time>`; the unique index makes a duplicate enqueue a no-op |
+| Retry policies | `JobError::Retry` (any `?` error) backs off 5s, 20s, 80s, … capped at 1h until `MAX_ATTEMPTS`; `JobError::Fail` stops at once |
+| Failure tracking | `status = 'failed'` with `last_error`; failed rows are never pruned |
+| Cancellation | `Queue::cancel` (pending jobs only) |
+| Bounded concurrency | A semaphore of `JOB_CONCURRENCY` slots |
+| Recovery after restart | Rows left `running` by a crash go back to `pending` at startup (the attempt counts); at shutdown, jobs still running after the drain timeout go back without using an attempt |
+| Visibility | A plain table: `just jobs`, or any `sqlite3` query |
+
+A panic or a timeout fails only that attempt. An unknown `kind` (say, a job removed in a deploy) or undeserialisable arguments fail permanently instead of looping.
 
 ### 14.2 Job Organization
 
@@ -1292,6 +1321,16 @@ Each phase should establish a usable capability and validate the architecture.
 - **SQLite pragma order matters:** `busy_timeout` must be set *before* `journal_mode = WAL`, or connections the pool opens in parallel fail with "database is locked".
 - **Toolchain:** `rust-version = "1.94"` is pinned in the workspace; `scheduled-thread-pool` (under r2d2) is held at 0.2.7 because 0.2.8 needs rustc 1.95 without declaring it.
 
+**Runtime foundations (2026-11-30, pulled forward from Phase 4):** all three long-lived subsystems now run under the supervisor in one process: web, the job worker plus scheduler, and the Discord gateway. Each is wired end to end before any feature uses it.
+
+- **`/ping`** is a smoke test through all of them: the gateway receives the interaction and replies over REST, then schedules `PingFollowup` 3 seconds out, which the worker runs to post a follow-up over REST.
+- **Only recurring job:** `prune_finished_jobs` (hourly at :12, keeps 7 days). The Rails schedule moves over job by job.
+- **Gateway optional:** without `DISCORD_BOT_TOKEN` it stays off and the rest runs. A fatal close (bad token, unapproved intents) stops the process.
+- **Memory (release, gateway off):** 12.6 MB RSS idle, 12.7 MB after 500 page loads, up from 8.4 MB. The binary grew from 5 MB to 14 MB with twilight, rustls/ring, hyper and zstd. Gateway memory is unmeasured until a Rust test application exists (§12.5).
+- **Tests:**
+  - The queue, worker and scheduler run against a real migrated SQLite file: retries, timeouts, panics, crash recovery, drain-on-shutdown, unique keys, and two schedulers racing.
+  - The REST paths (`/ping` reply, follow-up job) run against a fake Discord server through twilight's `proxy` setting.
+
 ### Phase 2 — Guild and Team Dashboard
 
 - [ ] Implement guild models.
@@ -1332,10 +1371,10 @@ Absence tracking is the first complete architectural vertical slice.
 - [ ] Implement absence cancellation.
 - [ ] Implement date parsing.
 - [ ] Implement guild-local timezone handling.
-- [ ] Implement Discord gateway startup.
+- [x] Implement Discord gateway startup.
 - [ ] Implement absence Discord commands.
 - [ ] Implement absence dashboard views.
-- [ ] Evaluate persistent job execution.
+- [x] Evaluate persistent job execution.
 - [ ] Implement delayed absence digests.
 - [ ] Implement lead notifications.
 - [ ] Implement restart recovery.
@@ -1645,15 +1684,15 @@ The following decisions remain subject to experimentation:
 |---|---|
 | Inertia adapter | **Decided:** hand-rolled for Inertia v3 (`crates/web/src/inertia.rs`); axum-inertia targets v2 |
 | React SSR | Defer until baseline measurements exist |
-| Persistent job framework | Evaluate Apalis |
-| Job database placement | Evaluate separate SQLite storage versus shared transactional storage |
+| Persistent job framework | **Decided:** hand-rolled on Diesel (§14.1) |
+| Job database placement | **Decided:** separate SQLite file (§9.6) |
 | Session storage | SQLite-backed server-side sessions |
 | Repository interfaces | Concrete repositories by default |
 | External service interfaces | Core-defined traits where appropriate |
 | TypeScript generation | Evaluate ts-rs and Specta |
 | Cache implementation | Introduce only where required |
 | Real-time transport | Select according to actual frontend requirements |
-| Discord caching | Minimize and benchmark |
+| Discord caching | No cache; GUILDS intent only until features need more (§12.1) |
 | Database migration ownership | Rails until explicit cutover |
 | Production memory allocation | Target 256 MiB; evaluate 128 MiB |
 | Shared framework extraction | Defer until architectural patterns are validated |

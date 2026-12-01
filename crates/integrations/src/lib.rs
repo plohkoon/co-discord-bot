@@ -3,3 +3,5 @@
 //!
 //! Every base URL must be configurable (not a hardcoded constant), so tests
 //! and local development can point a client at a fake server.
+
+pub mod discord;

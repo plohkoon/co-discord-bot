@@ -8,6 +8,9 @@ publish.workspace = true
 [dependencies]
 co-core.workspace = true
 co-web.workspace = true
+co-jobs.workspace = true
+co-discord.workspace = true
+co-integrations.workspace = true
 
 anyhow.workspace = true
 dotenvy.workspace = true
