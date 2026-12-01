@@ -116,6 +116,7 @@ mod tests {
             queue: Queue::new(db.clone()),
             db,
             discord: Some(discord),
+            integrations: co_integrations::Integrations::new(Default::default()),
         };
         (ctx, dir)
     }

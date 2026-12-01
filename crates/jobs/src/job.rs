@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use co_core::database::Database;
 use co_integrations::discord::Client as DiscordClient;
+use co_integrations::{ApiError, Integrations};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -41,6 +42,8 @@ pub struct JobContext {
     pub queue: Queue,
     /// `None` when no bot token is configured.
     pub discord: Option<Arc<DiscordClient>>,
+    /// Battle.net, Raider.io, Warcraft Logs, wowaudit.
+    pub integrations: Integrations,
 }
 
 impl JobContext {
@@ -67,6 +70,18 @@ pub enum JobError {
 impl JobError {
     pub fn fail(error: impl Into<anyhow::Error>) -> Self {
         Self::Fail(error.into())
+    }
+
+    /// Retry what might pass later (a rate limit, an outage); fail the rest
+    /// (refused credentials, a malformed request, a service not configured).
+    /// Handle `ApiError::NotFound` before this where "not found" is an answer
+    /// rather than a failure. Use as `.map_err(JobError::api)?`.
+    pub fn api(error: ApiError) -> Self {
+        if error.is_transient() {
+            Self::Retry(error.into())
+        } else {
+            Self::Fail(error.into())
+        }
     }
 }
 

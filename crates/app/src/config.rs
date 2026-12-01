@@ -7,7 +7,11 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use co_core::database::DatabaseConfig;
+use co_integrations::battle_net::BattleNetConfig;
 use co_integrations::discord::DiscordConfig;
+use co_integrations::raider_io::RaiderIoConfig;
+use co_integrations::warcraft_logs::WarcraftLogsConfig;
+use co_integrations::{Credentials, IntegrationsConfig};
 use co_jobs::WorkerConfig;
 use co_web::{AssetSource, WebConfig};
 
@@ -19,6 +23,7 @@ pub struct Config {
     /// `None` without a bot token: the gateway stays off, so the web app can
     /// run locally before a Discord application exists.
     pub discord: Option<DiscordConfig>,
+    pub integrations: IntegrationsConfig,
 }
 
 #[derive(Debug)]
@@ -56,6 +61,27 @@ impl Config {
             None => AssetSource::Build(PathBuf::from(or("FRONTEND_DIST", "frontend/dist"))),
         };
 
+        // Both halves or neither: one without the other is a typo, and would
+        // otherwise only surface as every lookup failing.
+        let credentials = |id: &str, secret: &str| -> Result<Option<Credentials>> {
+            match (var(id), var(secret)) {
+                (Some(client_id), Some(client_secret)) => Ok(Some(Credentials {
+                    client_id,
+                    client_secret,
+                })),
+                (None, None) => Ok(None),
+                _ => anyhow::bail!("set both {id} and {secret}, or neither"),
+            }
+        };
+        let integrations = IntegrationsConfig {
+            battle_net: credentials("BLIZZARD_CLIENT_ID", "BLIZZARD_CLIENT_SECRET")?
+                .map(BattleNetConfig::new),
+            raider_io: RaiderIoConfig::new(var("RAIDER_IO_API_KEY")),
+            warcraft_logs: credentials("WARCRAFTLOGS_CLIENT_ID", "WARCRAFTLOGS_CLIENT_SECRET")?
+                .map(WarcraftLogsConfig::new),
+            wow_audit: Default::default(),
+        };
+
         Ok(Self {
             database: DatabaseConfig {
                 url: or("DATABASE_URL", "storage/rust_development.sqlite3"),
@@ -80,6 +106,7 @@ impl Config {
                 token,
                 api_proxy: var("DISCORD_API_PROXY"),
             }),
+            integrations,
         })
     }
 }
@@ -107,6 +134,27 @@ mod tests {
         assert_eq!(config.jobs.database.url, "storage/rust_jobs.sqlite3");
         assert_eq!(config.jobs.worker.concurrency, 4);
         assert!(config.discord.is_none(), "no token, no gateway");
+    }
+
+    #[test]
+    fn integrations_switch_on_with_their_credentials() {
+        let config = config(&[
+            ("BLIZZARD_CLIENT_ID", "id"),
+            ("BLIZZARD_CLIENT_SECRET", "blizzard-secret"),
+            ("RAIDER_IO_API_KEY", "rio-key"),
+        ])
+        .unwrap();
+        assert!(config.integrations.battle_net.is_some());
+        assert!(config.integrations.warcraft_logs.is_none());
+        let debug = format!("{config:?}");
+        assert!(!debug.contains("blizzard-secret") && !debug.contains("rio-key"));
+
+        let half = config_err(&[("WARCRAFTLOGS_CLIENT_ID", "id")]);
+        assert!(half.contains("set both WARCRAFTLOGS_CLIENT_ID and WARCRAFTLOGS_CLIENT_SECRET"));
+    }
+
+    fn config_err(vars: &[(&str, &str)]) -> String {
+        config(vars).unwrap_err().to_string()
     }
 
     #[test]

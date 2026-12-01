@@ -36,6 +36,7 @@ fn harness() -> Harness {
             queue: Queue::new(db.clone()),
             db,
             discord: None,
+            integrations: co_integrations::Integrations::new(Default::default()),
         },
         _dir: dir,
     }
@@ -672,4 +673,25 @@ async fn two_schedulers_enqueue_each_run_once() {
     unique.dedup();
     assert_eq!(unique, keys, "no run enqueued twice");
     assert!(keys.iter().all(|k| k.starts_with("recurring:tick:")));
+}
+
+#[test]
+fn api_errors_retry_only_when_they_might_pass() {
+    use co_integrations::ApiError;
+    let retry = |e| matches!(JobError::api(e), JobError::Retry(_));
+    assert!(retry(ApiError::RateLimited {
+        service: "Raider.io",
+        retry_after: None,
+    }));
+    assert!(retry(ApiError::Unavailable {
+        service: "Battle.net",
+        detail: "HTTP 503".into(),
+    }));
+    assert!(!retry(ApiError::Unauthorized {
+        service: "wowaudit",
+        detail: "401".into(),
+    }));
+    assert!(!retry(ApiError::NotConfigured {
+        service: "Warcraft Logs",
+    }));
 }

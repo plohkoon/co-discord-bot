@@ -44,10 +44,12 @@ async fn main() -> Result<()> {
         .discord
         .as_ref()
         .map(co_integrations::discord::rest_client);
+    let integrations = co_integrations::Integrations::new(config.integrations);
     tracing::info!(
         database = %config.database.url,
         jobs_database = %config.jobs.database.url,
         assets = ?config.web.assets,
+        integrations = ?integrations.enabled(),
         "starting co-bot"
     );
 
@@ -63,6 +65,7 @@ async fn main() -> Result<()> {
         db: db.clone(),
         queue: queue.clone(),
         discord: discord.clone(),
+        integrations,
     };
     supervisor.spawn(
         "jobs",
