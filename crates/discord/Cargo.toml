@@ -7,3 +7,21 @@ publish.workspace = true
 
 [dependencies]
 co-core.workspace = true
+co-jobs.workspace = true
+
+anyhow.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+twilight-gateway.workspace = true
+twilight-http.workspace = true
+twilight-model.workspace = true
+twilight-util.workspace = true
+
+[dev-dependencies]
+twilight-validate = "0.18"
+axum.workspace = true
+co-integrations.workspace = true
+serde_json.workspace = true
+tempfile = "3"

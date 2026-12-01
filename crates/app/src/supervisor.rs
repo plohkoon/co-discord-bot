@@ -1,5 +1,5 @@
-//! Runs the long-lived subsystems (web now; Discord gateway and job workers
-//! later) and ties their lifetimes together, as the Rails Puma plugin does.
+//! Runs the long-lived subsystems (web, job worker, scheduler, Discord
+//! gateway) and ties their lifetimes together, as the Rails Puma plugin does.
 //!
 //! A subsystem that stops before shutdown was requested has failed, even if it
 //! returned `Ok`, so everything comes down and the process exits non-zero for

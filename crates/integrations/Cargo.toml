@@ -7,3 +7,6 @@ publish.workspace = true
 
 [dependencies]
 co-core.workspace = true
+
+rustls.workspace = true
+twilight-http.workspace = true

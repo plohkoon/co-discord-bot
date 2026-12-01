@@ -59,6 +59,13 @@ lint:
 format:
     cargo fmt --all
 
+# The Rust job queue: recent jobs, newest first
+jobs limit="20":
+    sqlite3 -box storage/rust_jobs.sqlite3 \
+      "SELECT id, kind, status, attempts || '/' || max_attempts AS tries, run_at, finished_at, \
+              substr(last_error, 1, 60) AS last_error \
+       FROM jobs ORDER BY id DESC LIMIT {{limit}}"
+
 # Regenerate the frontend's TypeScript prop types from the Rust structs
 types:
     cargo test --workspace export_bindings --quiet

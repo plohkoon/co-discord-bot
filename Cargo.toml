@@ -51,6 +51,19 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 dotenvy = "0.15"
 
+diesel_migrations = { version = "2.4", features = ["sqlite"] }
+croner = "5"
+
+# Discord: gateway, REST and models as separate crates, so web and jobs can
+# use the REST client without the gateway, and nothing caches guild state
+# unless asked to (RUST_MIGRATION.md §12.3, §12.4).
+twilight-gateway = "0.18"
+twilight-http = "0.18"
+twilight-model = "0.18"
+twilight-util = { version = "0.18", features = ["builder"] }
+# twilight's TLS stack leaves the crypto backend to the application.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+
 [profile.release]
 # Smaller binary and a little less RSS; this app is I/O bound, so the extra
 # link time buys more than it costs.

@@ -51,6 +51,14 @@ impl Database {
         Ok(Self { pool })
     }
 
+    /// A pooled connection for synchronous startup work, such as running
+    /// migrations before any subsystem starts. Everything else uses [`run`].
+    ///
+    /// [`run`]: Database::run
+    pub fn connection(&self) -> Result<Connection, diesel::r2d2::PoolError> {
+        self.pool.get()
+    }
+
     /// Run `f` with a pooled connection on the blocking thread pool.
     ///
     /// Writes that read and then modify shared state should wrap their body in
