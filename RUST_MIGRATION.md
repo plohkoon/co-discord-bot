@@ -940,6 +940,37 @@ Apalis is the initial candidate but must be evaluated against these requirements
 
 A panic or a timeout fails only that attempt. An unknown `kind` (say, a job removed in a deploy) or undeserialisable arguments fail permanently instead of looping.
 
+**Apalis comparison (2026-11-30).** To test the decision, the crate was rebuilt on apalis 1.3 + apalis-sqlite 1.2 + apalis-cron 1.2 behind the same interface. It's on branch `experiment/jobs-apalis`, with the behaviour tests ported scenario by scenario. Measured on the same machine, release builds, gateway off:
+
+| | Hand-rolled | Apalis |
+|---|---|---|
+| Binary | 13.96 MB | 15.20 MB |
+| RSS idle / after 500 page loads | 11.7 / 12.1 MB | 14.4 / 14.7 MB |
+| Idle CPU over 60 s | 0 ms | 50 ms (about 1 query/s per job kind) |
+| `co-bot` dependency crates | 170 | 245 |
+| Clean build, release / debug | 126 s / 48 s | 137 s / 57 s |
+| 5,000 no-op jobs (`examples/bench.rs`) | ~1,580/s, 11–12 MB peak | ~520/s, 14–16 MB peak |
+| Code owned, excluding comments | ~750 lines | ~290 lines of glue and workarounds |
+
+The size and speed differences are small. The decision came from behaviour.
+
+Four Apalis problems needed workarounds before it worked at all:
+
+- A restart within a minute, even a graceful one, fails with `WORKER_ALREADY_EXISTS`. Fixed with unique per-process worker names, which then accumulate in `Workers` forever.
+- Scheduled jobs wait for the 30-second heartbeat. Fixed with `poll_with_interval`, which is where the idle polling comes from.
+- Its timeout and panic layers leave the task `Running` forever. Fixed by handling both inside the handler.
+- A transient `database is locked` ends the whole Monitor. Fixed with `should_restart`.
+
+Five gaps remained even with the workarounds:
+
+- Retries are immediate, with no backoff.
+- A crash-interrupted job waits 60.3 s for orphan recovery.
+- Vacuum deletes failed jobs along with finished ones.
+- apalis-cron ticks carry no idempotency key, so two schedulers enqueue each run twice.
+- One undecodable row (say, a job whose arguments changed shape in a deploy) strands the batch fetched with it.
+
+Hand-rolled kept.
+
 ### 14.2 Job Organization
 
 ```text
