@@ -62,6 +62,7 @@ async fn main() {
         db,
         queue: queue.clone(),
         discord: None,
+        integrations: co_integrations::Integrations::new(Default::default()),
     };
     println!("baseline rss_kb={}", rss("VmRSS:"));
 

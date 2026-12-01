@@ -906,6 +906,30 @@ HTTP clients and connection pools should be reused where appropriate.
 
 Retries must distinguish between transient failures and permanent failures. Non-idempotent external operations must not be retried blindly.
 
+**Implemented (2026-11-30): the client foundation** in `crates/integrations`. Discord REST is `twilight-http` (§12.3). The four WoW services share one `reqwest` client, which uses the same rustls + ring backend as twilight rather than reqwest's default aws-lc-rs.
+
+- **One error type, `ApiError`, sorted by what to do next:**
+  - `NotFound`, `Unauthorized`, `RateLimited { retry_after }` and `Unsupported`.
+  - `Unavailable`: 5xx, timeouts and connection failures. Transient.
+  - `Rejected`: other 4xx and unparseable bodies. Permanent.
+  - `NotConfigured`.
+
+  Jobs convert with `.map_err(JobError::api)`, which retries only transient errors.
+- **Service quirks are absorbed in the clients:**
+  - Raider.io's 400 is read by message: "could not find" is `NotFound`, "unsupported" is `Unsupported`.
+  - Warcraft Logs reports errors inside an HTTP 200. Points exhaustion is `RateLimited`; a null character is `NotFound`.
+  - wowaudit takes a bare per-team key, with no `Bearer`.
+- **Tokens:** Blizzard and Warcraft Logs client-credentials tokens are cached in memory, at most an hour as in Rails, and shared by every caller. A refused token is replaced and the call retried once. Rails keeps these in Solid Cache only because it runs three processes.
+- **No secrets in output:**
+  - Error messages never contain URLs. Raider.io's key rides in the query string, and reqwest's error text includes the URL; a test confirms the key leaked before the fix.
+  - Credential types redact themselves in `Debug`.
+- **Base URLs** are config fields, so every test runs against a local fake server.
+- **Each client has one typed lookup** (`character_profile`, `token_price`, `character_zone_rankings`, `rate_limit`, `characters`/`team`) plus a generic `get`/`query` for the rest.
+- **Live check:** `cargo run -p co-integrations --example probe` exercises the live APIs with your own credentials. The Battle.net token price and the Warcraft Logs rate limit were verified against the live APIs on 2026-11-30.
+- **Not yet built:**
+  - Battle.net's user-token half (account linking).
+  - Client-side rate limiting. Rails has none either; sweeps batch instead.
+
 ## 14. Background Jobs
 
 ### 14.1 Requirements
@@ -1438,16 +1462,16 @@ This phase is the primary architectural feasibility milestone.
 ### Phase 6 — External Integrations and Character Data
 
 - [ ] Implement Battle.net OAuth account linking.
-- [ ] Implement Blizzard API clients.
+- [x] Implement Blizzard API clients. (Foundation: app-token client with profile and token lookups; more endpoints as features need them.)
 - [ ] Implement character claiming and resolution.
 - [ ] Implement character refresh workflows.
 - [ ] Implement achievements.
 - [ ] Implement professions and recipes.
 - [ ] Implement PvP data.
 - [ ] Implement Mythic+ data.
-- [ ] Implement Raider.IO clients.
-- [ ] Implement Warcraft Logs clients.
-- [ ] Implement WoWAudit clients.
+- [x] Implement Raider.IO clients.
+- [x] Implement Warcraft Logs clients.
+- [x] Implement WoWAudit clients.
 - [ ] Implement role reward evaluation.
 - [ ] Implement recurring synchronization jobs.
 - [ ] Validate API rate limiting and retry behaviour.

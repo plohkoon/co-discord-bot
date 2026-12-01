@@ -61,6 +61,10 @@ twilight-gateway = "0.18"
 twilight-http = "0.18"
 twilight-model = "0.18"
 twilight-util = { version = "0.18", features = ["builder"] }
+# External APIs (Battle.net, Raider.io, Warcraft Logs, wowaudit). Uses the
+# same rustls + ring backend twilight does, installed once at startup, rather
+# than reqwest's default aws-lc-rs.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "query", "form", "gzip"] }
 # twilight's TLS stack leaves the crypto backend to the application.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
